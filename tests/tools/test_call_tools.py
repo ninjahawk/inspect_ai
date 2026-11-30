@@ -1,4 +1,5 @@
 import datetime
+import typing
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ from inspect_ai.tool import (
 from inspect_ai.tool._tool import tool_result_content
 from inspect_ai.tool._tool_call import ToolCall, ToolCallError
 from inspect_ai.tool._tool_def import ToolDef
+from inspect_ai.util._json import JSONSchema, json_schema
 from inspect_ai.util._limit import LimitExceededError
 from inspect_ai.util._sandbox import (
     SandboxTimeoutError,
@@ -247,6 +249,7 @@ def abstract_collections_tool():
         named: Mapping[str, Coord],
         frozen: frozenset[int],
         tags: AbstractSet[str],
+        names: typing.Sequence[str],
     ) -> str:
         """Describe arguments typed with abstract collection types.
 
@@ -255,8 +258,9 @@ def abstract_collections_tool():
             named: Coordinates by name.
             frozen: A frozen set of integers.
             tags: A set of tags.
+            names: Names in order.
         """
-        return repr((path, named, frozen, sorted(tags)))
+        return repr((path, named, frozen, type(tags).__name__, sorted(tags), names))
 
     return abstract_collections_tool
 
@@ -472,6 +476,27 @@ def test_abstract_collection_schema():
     assert params["tags"].type == "array"
     assert params["tags"].items is not None
     assert params["tags"].items.type == "string"
+    assert params["names"].type == "array"
+
+
+@pytest.mark.parametrize(
+    "annotation,expected",
+    [
+        (Sequence, JSONSchema(type="array", items=JSONSchema())),
+        (frozenset, JSONSchema(type="array", items=JSONSchema())),
+        (Mapping, JSONSchema(type="object", additionalProperties=JSONSchema())),
+        (
+            typing.Mapping[str, int],
+            JSONSchema(type="object", additionalProperties=JSONSchema(type="integer")),
+        ),
+        (
+            typing.FrozenSet[str],
+            JSONSchema(type="array", items=JSONSchema(type="string")),
+        ),
+    ],
+)
+def test_abstract_collection_json_schema(annotation, expected):
+    assert json_schema(annotation) == expected
 
 
 async def test_abstract_collection_arguments():
@@ -482,6 +507,7 @@ async def test_abstract_collection_arguments():
             "named": {"a": {"x": 3, "y": 4}},
             "frozen": [5, 5],
             "tags": ["t"],
+            "names": ["n"],
         },
     )
     messages, _ = await execute_tools(
@@ -492,14 +518,14 @@ async def test_abstract_collection_arguments():
     assert isinstance(messages[-1], ChatMessageTool)
     assert messages[-1].error is None
     assert messages[-1].content == repr(
-        ([Coord(1, 2)], {"a": Coord(3, 4)}, frozenset({5}), ["t"])
+        ([Coord(1, 2)], {"a": Coord(3, 4)}, frozenset({5}), "set", ["t"], ["n"])
     )
 
 
 async def test_abstract_collection_arguments_are_validated():
     call = make_call(
         "abstract_collections_tool",
-        {"path": "1,2", "named": {}, "frozen": [], "tags": []},
+        {"path": "1,2", "named": {}, "frozen": [], "tags": [], "names": []},
     )
     messages, _ = await execute_tools(
         [ChatMessageAssistant(content=[], tool_calls=[call])],

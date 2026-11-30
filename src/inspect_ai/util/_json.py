@@ -192,9 +192,17 @@ def _json_schema(t: Type[Any], expanding: frozenset[Any]) -> JSONSchema:
             return JSONSchema(type="string", format="date")
         elif t is time:
             return JSONSchema(type="string", format="time")
-        elif t is list or t is set:
+        elif t in (
+            list,
+            set,
+            frozenset,
+            collections.abc.Sequence,
+            collections.abc.MutableSequence,
+            collections.abc.Set,
+            collections.abc.MutableSet,
+        ):
             return JSONSchema(type="array", items=JSONSchema())
-        elif t is dict:
+        elif t in (dict, collections.abc.Mapping, collections.abc.MutableMapping):
             return JSONSchema(type="object", additionalProperties=JSONSchema())
         elif (
             is_dataclass(t)
