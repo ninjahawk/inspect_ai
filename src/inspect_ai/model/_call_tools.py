@@ -1,3 +1,4 @@
+import collections.abc
 import inspect
 import json
 import string
@@ -1961,22 +1962,42 @@ def tool_param(type_hint: Type[Any], input: Any) -> Any:
             return type_hint(input)
         else:
             return input
-    elif origin is list or origin is List:
+    elif (
+        origin is list
+        or origin is List
+        or origin is collections.abc.Sequence
+        or origin is collections.abc.MutableSequence
+    ):
         if args:
             return [tool_param(args[0], x) for x in input]
         else:
             return input
-    elif origin is set or origin is Set:
+    elif (
+        origin is set
+        or origin is Set
+        or origin is collections.abc.Set
+        or origin is collections.abc.MutableSet
+    ):
         if args:
             return {tool_param(args[0], x) for x in input}
         else:
             return set(input)
+    elif origin is frozenset:
+        if args:
+            return frozenset(tool_param(args[0], x) for x in input)
+        else:
+            return frozenset(input)
     elif origin is tuple or origin is Tuple:
         if args:
             return tuple([tool_param(args[0], x) for x in input])
         else:
             return tuple(input)
-    elif origin is dict or origin is Dict:
+    elif (
+        origin is dict
+        or origin is Dict
+        or origin is collections.abc.Mapping
+        or origin is collections.abc.MutableMapping
+    ):
         if args and len(args) > 1:
             return {k: tool_param(args[1], v) for k, v in input.items()}
         else:

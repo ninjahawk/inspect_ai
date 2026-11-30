@@ -1,3 +1,4 @@
+import collections.abc
 import dataclasses
 import types
 import typing
@@ -231,12 +232,22 @@ def _json_schema(t: Type[Any], expanding: frozenset[Any]) -> JSONSchema:
         or origin is Tuple
         or origin is set
         or origin is Set
+        or origin is frozenset
+        or origin is collections.abc.Sequence
+        or origin is collections.abc.MutableSequence
+        or origin is collections.abc.Set
+        or origin is collections.abc.MutableSet
     ):
         return JSONSchema(
             type="array",
             items=_json_schema(args[0], expanding) if args else JSONSchema(),
         )
-    elif origin is dict or origin is Dict:
+    elif (
+        origin is dict
+        or origin is Dict
+        or origin is collections.abc.Mapping
+        or origin is collections.abc.MutableMapping
+    ):
         return JSONSchema(
             type="object",
             additionalProperties=_json_schema(args[1], expanding)

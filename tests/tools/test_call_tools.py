@@ -1,4 +1,6 @@
 import datetime
+from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import date, time, timezone
 from enum import Enum
@@ -232,6 +234,33 @@ def tree_tool():
     return tree_tool
 
 
+@dataclass
+class Coord:
+    x: int
+    y: int
+
+
+@tool
+def abstract_collections_tool():
+    async def abstract_collections_tool(
+        path: Sequence[Coord],
+        named: Mapping[str, Coord],
+        frozen: frozenset[int],
+        tags: AbstractSet[str],
+    ) -> str:
+        """Describe arguments typed with abstract collection types.
+
+        Args:
+            path: Coordinates in order.
+            named: Coordinates by name.
+            frozen: A frozen set of integers.
+            tags: A set of tags.
+        """
+        return repr((path, named, frozen, sorted(tags)))
+
+    return abstract_collections_tool
+
+
 @tool
 def document_tool():
     async def document_tool() -> ContentDocument:
@@ -426,6 +455,61 @@ async def test_recursive_dataclass_arguments(children, expected):
     assert isinstance(messages[-1], ChatMessageTool)
     assert messages[-1].error is None
     assert messages[-1].content == expected
+
+
+def test_abstract_collection_schema():
+    params = ToolDef(abstract_collections_tool()).parameters.properties
+    coord = params["path"].items
+    assert params["path"].type == "array"
+    assert coord is not None and coord.type == "object"
+    assert coord.properties is not None
+    assert coord.properties["x"].type == "integer"
+    assert params["named"].type == "object"
+    assert params["named"].additionalProperties == coord
+    assert params["frozen"].type == "array"
+    assert params["frozen"].items is not None
+    assert params["frozen"].items.type == "integer"
+    assert params["tags"].type == "array"
+    assert params["tags"].items is not None
+    assert params["tags"].items.type == "string"
+
+
+async def test_abstract_collection_arguments():
+    call = make_call(
+        "abstract_collections_tool",
+        {
+            "path": [{"x": 1, "y": 2}],
+            "named": {"a": {"x": 3, "y": 4}},
+            "frozen": [5, 5],
+            "tags": ["t"],
+        },
+    )
+    messages, _ = await execute_tools(
+        [ChatMessageAssistant(content=[], tool_calls=[call])],
+        [ToolDef(abstract_collections_tool())],
+    )
+
+    assert isinstance(messages[-1], ChatMessageTool)
+    assert messages[-1].error is None
+    assert messages[-1].content == repr(
+        ([Coord(1, 2)], {"a": Coord(3, 4)}, frozenset({5}), ["t"])
+    )
+
+
+async def test_abstract_collection_arguments_are_validated():
+    call = make_call(
+        "abstract_collections_tool",
+        {"path": "1,2", "named": {}, "frozen": [], "tags": []},
+    )
+    messages, _ = await execute_tools(
+        [ChatMessageAssistant(content=[], tool_calls=[call])],
+        [ToolDef(abstract_collections_tool())],
+    )
+
+    assert isinstance(messages[-1], ChatMessageTool)
+    assert messages[-1].error is not None
+    assert messages[-1].error.type == "parsing"
+    assert "is not of type 'array'" in messages[-1].error.message
 
 
 async def test_deeply_nested_dict_arguments_rejected_as_parse_error():
